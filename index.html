@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Google Drive Auto Upload</title>
+<style>
+  body{font-family:Arial, sans-serif;max-width:520px;margin:60px auto;text-align:center;color:#222;padding:0 16px;}
+  h2{margin-bottom:24px;}
+  #drop{border:2px dashed #888;padding:50px 20px;border-radius:12px;cursor:pointer;transition:.2s;}
+  #drop.dragover{background:#eef3ff;border-color:#4a7dff;}
+  #drop p{margin:0;color:#555;}
+  input[type=file]{display:none;}
+  progress{width:100%;margin-top:18px;height:10px;display:none;}
+  #status{margin-top:20px;font-weight:bold;word-break:break-word;}
+  a{color:#4a7dff;}
+</style>
+</head>
+<body>
+
+<h2>📤 File Upload → Google Drive</h2>
+<div id="drop">
+  <p>👆 Click karein ya file yahan drag-drop karein</p>
+</div>
+<input type="file" id="fileInput">
+<progress id="prog" value="0" max="100"></progress>
+<div id="status"></div>
+
+<script>
+// Apps Script deploy karne ke baad wo Web App URL yahan paste karein
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzNw7lTCKQ0sSwOlc3sfhIQgzG-WswEMY29iSiobX9e-k-FBtk8X5Jyn9bgtSFwznV-/exec";
+
+const drop = document.getElementById('drop');
+const fileInput = document.getElementById('fileInput');
+const statusEl = document.getElementById('status');
+const prog = document.getElementById('prog');
+
+drop.addEventListener('click', () => fileInput.click());
+
+drop.addEventListener('dragover', e => {
+  e.preventDefault();
+  drop.classList.add('dragover');
+});
+drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+drop.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('dragover');
+  if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
+});
+
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) uploadFile(fileInput.files[0]);
+});
+
+function uploadFile(file) {
+  if (SCRIPT_URL.includes("YOUR_APPS_SCRIPT")) {
+    statusEl.textContent = "⚠️ Pehle Code.gs deploy karke SCRIPT_URL set karein.";
+    return;
+  }
+
+  statusEl.textContent = "⏳ Upload ho raha hai...";
+  prog.style.display = 'block';
+  prog.value = 30;
+
+  const reader = new FileReader();
+  reader.onload = function () {
+    const base64Data = reader.result.split(',')[1];
+    const payload = {
+      filename: file.name,
+      mimeType: file.type || "application/octet-stream",
+      data: base64Data
+    };
+
+    // Note: text/plain content-type CORS preflight se bachne ke liye use kiya gaya hai
+    fetch(SCRIPT_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    })
+      .then(res => res.json())
+      .then(res => {
+        prog.value = 100;
+        if (res.status === 'success') {
+          statusEl.innerHTML = "✅ Upload ho gaya: <b>" + res.fileName + "</b>" +
+            "<br><a href='" + res.fileUrl + "' target='_blank'>Drive par dekhein</a>";
+        } else {
+          statusEl.textContent = "❌ Error: " + res.message;
+        }
+      })
+      .catch(err => {
+        statusEl.textContent = "❌ Upload fail ho gaya: " + err;
+      });
+  };
+  reader.readAsDataURL(file);
+}
+</script>
+</body>
+</html>
