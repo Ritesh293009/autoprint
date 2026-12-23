@@ -1,98 +1,86 @@
 <!DOCTYPE html>
-<html lang="hi">
+<html>
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Google Drive Auto Upload</title>
-<style>
-  body{font-family:Arial, sans-serif;max-width:520px;margin:60px auto;text-align:center;color:#222;padding:0 16px;}
-  h2{margin-bottom:24px;}
-  #drop{border:2px dashed #888;padding:50px 20px;border-radius:12px;cursor:pointer;transition:.2s;}
-  #drop.dragover{background:#eef3ff;border-color:#4a7dff;}
-  #drop p{margin:0;color:#555;}
-  input[type=file]{display:none;}
-  progress{width:100%;margin-top:18px;height:10px;display:none;}
-  #status{margin-top:20px;font-weight:bold;word-break:break-word;}
-  a{color:#4a7dff;}
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF Upload</title>
+  <base target="_top">
+  <style>
+    body { font-family: Arial, sans-serif; background: #eef2f5; color: #1d2b36; margin: 0; padding: 24px; }
+    main { max-width: 420px; margin: 0 auto; background: #fff; padding: 24px; border-radius: 8px; }
+    h1 { font-size: 22px; margin-top: 0; }
+    input, button { width: 100%; box-sizing: border-box; font-size: 16px; }
+    input { border: 2px dashed #9db0bf; border-radius: 6px; padding: 16px; }
+    button { margin-top: 16px; padding: 12px; border: 0; border-radius: 6px; background: #14594a; color: #fff; cursor: pointer; }
+    button:disabled { opacity: .5; cursor: wait; }
+    #status { margin-top: 16px; word-break: break-word; }
+  </style>
 </head>
 <body>
+  <main>
+    <h1>PDF upload karein</h1>
+    <input type="file" id="file" accept="application/pdf,.pdf">
+    <button id="btn" onclick="upload()">Upload</button>
+    <div id="status" role="status"></div>
+  </main>
 
-<h2>📤 File Upload → </h2>
-<div id="drop">
-  <p>👆 Click karein ya file yahan drag-drop karein</p>
-</div>
-<input type="file" id="fileInput">
-<progress id="prog" value="0" max="100"></progress>
-<div id="status"></div>
+  <script>
+    // Yahan apni do values bharein
+    const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbwjb3-GDfG7fHng-LCphoiIFJuwGeIUJerZSXUgf3jgf3MDMnA-03_h5EBSazs5Xht3/exec';   // /exec par khatam hone wala URL
+    const SECRET_KEY = 'APNA_SECRET_YAHAN';         // Code.gs wala same secret
 
-<script>
-// Apps Script deploy karne ke baad wo Web App URL yahan paste karein
-const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzNw7lTCKQ0sSwOlc3sfhIQgzG-WswEMY29iSiobX9e-k-FBtk8X5Jyn9bgtSFwznV-/exec";
+    const MAX_MB = 25;
+    const input = document.getElementById('file');
+    const btn = document.getElementById('btn');
+    const statusBox = document.getElementById('status');
 
-const drop = document.getElementById('drop');
-const fileInput = document.getElementById('fileInput');
-const statusEl = document.getElementById('status');
-const prog = document.getElementById('prog');
+    function upload() {
+      if (!navigator.onLine) return show('Internet band hai. Net on karke dobara Upload dabayein.');
+      const file = input.files[0];
+      if (!file) return show('Pehle PDF file select karein.');
+      if (!file.name.toLowerCase().endsWith('.pdf')) return show('Sirf PDF file chalegi.');
+      if (file.size > MAX_MB * 1024 * 1024) return show('File ' + MAX_MB + ' MB se badi hai.');
 
-drop.addEventListener('click', () => fileInput.click());
+      btn.disabled = true;
+      show('Upload ho raha hai...');
 
-drop.addEventListener('dragover', e => {
-  e.preventDefault();
-  drop.classList.add('dragover');
-});
-drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
-drop.addEventListener('drop', e => {
-  e.preventDefault();
-  drop.classList.remove('dragover');
-  if (e.dataTransfer.files.length) uploadFile(e.dataTransfer.files[0]);
-});
+      const reader = new FileReader();
+      reader.onload = function () {
+        const base64 = reader.result.split(',')[1];
+        fetch(WEB_APP_URL, {
+          method: 'POST',
+          // text/plain se browser preflight request nahi bhejta
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ key: SECRET_KEY, name: file.name, data: base64 })
+        })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (!res.ok) throw new Error(res.error);
+            done(res);
+          })
+          .catch(fail);
+      };
+      reader.onerror = function () { fail({ message: 'File read nahi hui.' }); };
+      reader.readAsDataURL(file);
+    }
 
-fileInput.addEventListener('change', () => {
-  if (fileInput.files.length) uploadFile(fileInput.files[0]);
-});
+    function done(res) {
+      btn.disabled = false;
+      input.value = '';
+      show('Upload ho gaya: ');
+      const a = document.createElement('a');
+      a.href = res.url;
+      a.target = '_blank';
+      a.textContent = res.name;
+      statusBox.appendChild(a);
+    }
 
-function uploadFile(file) {
-  if (SCRIPT_URL.includes("YOUR_APPS_SCRIPT")) {
-    statusEl.textContent = "⚠️ Pehle Code.gs deploy karke SCRIPT_URL set karein.";
-    return;
-  }
+    function fail(err) {
+      btn.disabled = false;
+      show('Upload fail hua: ' + err.message);
+    }
 
-  statusEl.textContent = "⏳ Upload ho raha hai...";
-  prog.style.display = 'block';
-  prog.value = 30;
-
-  const reader = new FileReader();
-  reader.onload = function () {
-    const base64Data = reader.result.split(',')[1];
-    const payload = {
-      filename: file.name,
-      mimeType: file.type || "application/octet-stream",
-      data: base64Data
-    };
-
-    // Note: text/plain content-type CORS preflight se bachne ke liye use kiya gaya hai
-    fetch(SCRIPT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify(payload)
-    })
-      .then(res => res.json())
-      .then(res => {
-        prog.value = 100;
-        if (res.status === 'success') {
-          statusEl.innerHTML = "✅ Upload ho gaya: <b>" + res.fileName + "</b>" +
-            "<br><a href='" + res.fileUrl + "' target='_blank'>Drive par dekhein</a>";
-        } else {
-          statusEl.textContent = "❌ Error: " + res.message;
-        }
-      })
-      .catch(err => {
-        statusEl.textContent = "❌ Upload fail ho gaya: " + err;
-      });
-  };
-  reader.readAsDataURL(file);
-}
-</script>
+    function show(text) { statusBox.textContent = text; }
+  </script>
 </body>
 </html>
